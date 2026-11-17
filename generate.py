@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 """Generates the Elite Consulting podcast library (static site) from the Spreaker RSS feed.
-Usage: python3 generate.py   (downloads feed + Apple lookup, writes ./docs)"""
+Usage: python3 generate.py   (downloads feed + Apple lookup, writes ./docs)
+
+WARNING: main() deletes docs/ and rebuilds it from the current public RSS feed.
+That feed only contains the newest ~162 episodes, and some older library
+episodes now live on other Elite Consulting Spreaker shows. Running this
+will drop those pages. For routine updates use: python3 scripts/update.py
+"""
 import os, re, json, html, shutil, urllib.request, datetime, email.utils
 from collections import OrderedDict
 from group import load, bookkey
