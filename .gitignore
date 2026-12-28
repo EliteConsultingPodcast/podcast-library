@@ -4,3 +4,4 @@ __pycache__/
 build_report.json
 feed.xml
 apple.json
+cache/
