@@ -71,3 +71,13 @@ SHOWS = [
 
 SHOW_BY_ID = {s["id"]: s for s in SHOWS}
 SHOW_IDS = [s["id"] for s in SHOWS]
+# Spreaker original-image hashes for the six show covers. Used when a live
+# show lookup is unavailable so homepage cards never fall back to cover art.
+SHOW_COVER_HASHES = {
+    "f088c022af98a6ed499d1d9474d09300",  # Secrets of Success & Wealth
+    "e77b94f1f8b8fcba97d10e771f180367",  # Napoleon Hill & His Mentors
+    "04b18860b18d328d6e3f9dcd54013390",  # The Secret Law of Attraction
+    "6d4b4d3abe624bfb6c4b6a4d6c26cf40",  # Titans of Industry
+    "a3e77d67aa1b6f1a51cf14812fbee679",  # The Yogi Path to Inner Mastery
+    "850dc1d222252368211ba31570a5ea6d",  # The Secrets of Freemasonry
+}

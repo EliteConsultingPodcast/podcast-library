@@ -11,7 +11,7 @@ import os, re, json, html, shutil, urllib.request, datetime, email.utils
 from collections import OrderedDict, Counter
 from group import load, bookkey, dedupe, sort_eps
 from summaries import S
-from shows import SHOWS, SHOW_BY_ID
+from shows import SHOWS, SHOW_BY_ID, SHOW_COVER_HASHES
 HERE=os.path.dirname(os.path.abspath(__file__)); OUT=os.path.join(HERE,'docs'); CACHE=os.path.join(HERE,'cache')
 SITE='https://podcast.eliteconsult.eu'
 HAKANAI_SITE_KEY = os.environ.get("HAKANAI_SITE_KEY", "3d43c412-0958-459d-bebb-18c90c3925ca")
@@ -230,6 +230,28 @@ def write_logos(saved):
             pass
     if not os.path.isfile(OUT+'/assets/logo-512.jpg'):
         raise SystemExit('Missing logo assets; set LOGO or keep docs/assets/logo-512.jpg')
+def image_hash(url):
+    m=re.search(r'/original/([a-f0-9]+)', url or '')
+    return m.group(1) if m else None
+def load_show_cover_hashes():
+    hashes=set(SHOW_COVER_HASHES)
+    for s in SHOWS:
+        try:
+            req=urllib.request.Request(f'https://api.spreaker.com/v2/shows/{s["id"]}', headers={'User-Agent':'Mozilla/5.0 EliteConsultingPodcastLibrary/1.0'})
+            show=json.load(urllib.request.urlopen(req, timeout=30))['response']['show']
+            for field in ('image_original_url','image_url'):
+                h=image_hash(show.get(field))
+                if h: hashes.add(h)
+        except Exception as ex:
+            print('show cover lookup failed', s['id'], ex)
+    return hashes
+def homepage_card_image(lst, cover_hashes, logo='/assets/logo-512.jpg'):
+    for e in lst:
+        url=e.get('img')
+        h=image_hash(url)
+        if url and h and h not in cover_hashes:
+            return url
+    return logo
 def load_apple():
     apple={}
     os.makedirs(CACHE, exist_ok=True)
@@ -262,6 +284,7 @@ def main():
     slug_map=existing_slug_map()
     saved=preserve_assets()
     raw, eps, dropped, raw_counts = load_episodes()
+    cover_hashes=load_show_cover_hashes()
     apple=load_apple()
     books=OrderedDict()
     for e in eps: books.setdefault(e['key'],[]).append(e)
@@ -317,13 +340,13 @@ def main():
 {sm}<h2>Listen{'' if len(lst)==1 else ' – all parts'}</h2>{''.join(parts)}<section id="comments" style="margin-top:2.5em"><h2>Kommentare / Comments</h2><p style="opacity:.8">Fragen oder Gedanken zu diesem Buch? Schreib uns hier — nur ein Name nötig, kein Konto. · Questions or thoughts? Leave a comment — just a name, no account.</p><div id="hakanai-connect"></div><script async src="https://connect.hakanai.io/embed.js" data-key="{E(HAKANAI_SITE_KEY)}" data-page-id="{slug}" data-theme="dark" data-locale="en"></script></section></article></main>'''
         os.makedirs(f'{OUT}/books/{slug}')
         open(f'{OUT}/books/{slug}/index.html','w').write(page(f'{title} – {author} | Full Audiobook Podcast',mdesc,f'/books/{slug}/',body,img,ld))
-        entries.append(dict(title=title,author=author,slug=slug,img=img,n=len(lst),date=max(email.utils.parsedate_to_datetime(x['date']) for x in lst)))
+        entries.append(dict(title=title,author=author,slug=slug,img=img,card_img=homepage_card_image(lst, cover_hashes),n=len(lst),date=max(email.utils.parsedate_to_datetime(x['date']) for x in lst)))
     byA=OrderedDict()
     for a in sorted({x['author'] for x in entries},key=lambda a:(-sum(1 for x in entries if x['author']==a),a)): byA[a]=sorted([x for x in entries if x['author']==a],key=lambda x:x['title'])
     nav=''.join(f'<li><a href="#{slugify(a)}">{E(a)}</a> ({len(v)})</li>' for a,v in byA.items())
-    grids=''.join(f'<h2 class="author" id="{slugify(a)}">{E(a)}</h2><div class="grid">'+''.join(f'<a class="card" href="/books/{x["slug"]}/"><img src="{E(x["img"].replace("t_rss_itunes_square_1400","t_rss_itunes_square_1400"))}" alt="" width="64" height="64" loading="lazy"><div><b>{E(x["title"])}</b><span>{x["n"]} episode{"s" if x["n"]>1 else ""}</span></div></a>' for x in v)+'</div>' for a,v in byA.items())
+    grids=''.join(f'<h2 class="author" id="{slugify(a)}">{E(a)}</h2><div class="grid">'+''.join(f'<a class="card" href="/books/{x["slug"]}/"><img src="{E(x["card_img"])}" alt="" width="64" height="64" loading="lazy"><div><b>{E(x["title"])}</b><span>{x["n"]} episode{"s" if x["n"]>1 else ""}</span></div></a>' for x in v)+'</div>' for a,v in byA.items())
     latest=sorted(entries,key=lambda x:x['date'],reverse=True)[:6]
-    lat='<h2 class="author">Latest additions</h2><div class="grid">'+''.join(f'<a class="card" href="/books/{x["slug"]}/"><img src="{E(x["img"])}" alt="" width="64" height="64" loading="lazy"><div><b>{E(x["title"])}</b><span>{E(x["author"])}</span></div></a>' for x in latest)+'</div>'
+    lat='<h2 class="author">Latest additions</h2><div class="grid">'+''.join(f'<a class="card" href="/books/{x["slug"]}/"><img src="{E(x["card_img"])}" alt="" width="64" height="64" loading="lazy"><div><b>{E(x["title"])}</b><span>{E(x["author"])}</span></div></a>' for x in latest)+'</div>'
     body=f'''<section class="hero"><img src="/assets/logo-512.jpg" alt="Elite Consulting crest" width="200" height="200"><h1>Elite Consulting Audiobook Library</h1>
 <p><em>Complete readings of timeless classics on success, wealth, mind and inner mastery</em></p><p>One library of unabridged public-domain audiobooks from six Elite Consulting collections: success, wealth, leadership and psychology; Napoleon Hill and the industrial mentors; manifestation, belief and the subconscious; the titans of industry; the yogi path of inner mastery; and the philosophy of Freemasonry. {len(entries)} books, {len(eps)} episodes, free to listen.</p>
 <div class="btns"><a class="btn solid" href="{APPLE}">Apple Podcasts</a><a class="btn" href="{SPOTIFY}">Spotify</a><a class="btn" href="{SPREAKER}">Spreaker</a></div></section>
